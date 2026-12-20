@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Maps a Firebase Auth UID to administrator privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "AllowlistEntry": {
+      "title": "Allowlist Entry",
+      "description": "Admin-approved university roll number with fixed group assignment to prevent fake cross-section accounts.",
+      "type": "object",
+      "properties": {
+        "rollNumber": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "normalizedRoll": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "expectedName": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 80 },
+        "batch": { "type": "string", "maxLength": 20 },
+        "role": { "type": "string", "enum": ["boy", "girl", "teacher"] },
+        "claimed": { "type": "boolean" },
+        "claimedByUid": { "type": "string", "maxLength": 128 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["rollNumber", "normalizedRoll", "expectedName", "department", "batch", "role", "claimed", "claimedByUid", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "RollLock": {
+      "title": "Roll Number Lock",
+      "description": "Immutable uniqueness reservation ensuring a university roll number can never be reused.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "normalizedRoll": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "normalizedRoll", "createdAt"]
+    },
+    "PhoneLock": {
+      "title": "Mobile Number Lock",
+      "description": "Immutable uniqueness reservation ensuring a mobile number can never be reused.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "normalizedPhone": { "type": "string", "minLength": 7, "maxLength": 20, "pattern": "^[0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "normalizedPhone", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Verified university member profile without private contact PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "rollNumber": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "normalizedRoll": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
+        "department": { "type": "string", "maxLength": 80 },
+        "batch": { "type": "string", "maxLength": 20 },
+        "role": { "type": "string", "enum": ["boy", "girl", "teacher", "admin"] },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "rollNumber", "normalizedRoll", "department", "batch", "role", "photoURL", "createdAt", "updatedAt"]
+    },
+    "UserSecret": {
+      "title": "User Secret PII",
+      "description": "Strictly isolated contact details (email and phone number) readable only by the owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 25 },
+        "normalizedPhone": { "type": "string", "minLength": 7, "maxLength": 20, "pattern": "^[0-9]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "normalizedPhone", "createdAt", "updatedAt"]
+    },
+    "MemoryPost": {
+      "title": "Trip Memory Post",
+      "description": "A university trip photo or video memory scoped to boys, girls, or collective access.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "ownerRoll": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "ownerRole": { "type": "string", "enum": ["boy", "girl", "teacher", "admin"] },
+        "section": { "type": "string", "enum": ["boys", "girls", "collective"] },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "mediaFileId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "caption": { "type": "string", "maxLength": 1500 },
+        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "tripDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "tripYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "ownerName", "ownerRoll", "ownerRole", "section", "mediaType", "mediaUrl", "mediaFileId", "title", "caption", "location", "tripDate", "tripYear", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "MemoryLike": {
+      "title": "Memory Like",
+      "description": "Tracks a single user's like on a trip memory.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "MemoryComment": {
+      "title": "Memory Comment",
+      "description": "A comment left by a classmate, teacher, or admin on a trip memory.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "ownerRoll": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "ownerRole": { "type": "string", "enum": ["boy", "girl", "teacher", "admin"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "ownerName", "ownerRoll", "ownerRole", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator privilege roster."
+    },
+    "/allowlist/{normalizedRoll}": {
+      "schema": { "$ref": "#/entities/AllowlistEntry" },
+      "description": "Pre-approved university roll numbers with locked group assignments."
+    },
+    "/rollLocks/{normalizedRoll}": {
+      "schema": { "$ref": "#/entities/RollLock" },
+      "description": "Uniqueness lock documents preventing reuse of roll numbers."
+    },
+    "/phoneLocks/{normalizedPhone}": {
+      "schema": { "$ref": "#/entities/PhoneLock" },
+      "description": "Uniqueness lock documents preventing reuse of mobile numbers."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Verified university member profiles."
+    },
+    "/userSecrets/{uid}": {
+      "schema": { "$ref": "#/entities/UserSecret" },
+      "description": "Isolated private email and mobile number records."
+    },
+    "/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryPost" },
+      "description": "Trip photos and videos partitioned by boys, girls, and collective sections."
+    },
+    "/memories/{memoryId}/likes/{uid}": {
+      "schema": { "$ref": "#/entities/MemoryLike" },
+      "description": "Per-user likes on a memory post."
+    },
+    "/memories/{memoryId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/MemoryComment" },
+      "description": "Comments on a memory post."
+    }
+  }
+}

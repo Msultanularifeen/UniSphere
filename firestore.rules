@@ -1,0 +1,459 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRollId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 32 && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidPhoneId(id) {
+      return id is string && id.size() >= 7 && id.size() <= 20 && id.matches('^[0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'msultanularifeenofficial@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return isAdmin()
+        ? 'admin'
+        : (hasUserProfile() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : '');
+    }
+
+    function isTeacher() {
+      return isSignedIn() && userRole() == 'teacher';
+    }
+
+    function isVerifiedMember() {
+      return isAdmin() || (isVerified() && hasUserProfile() && userRole() in ['boy', 'girl', 'teacher', 'admin']);
+    }
+
+    function canViewSection(section) {
+      return isAdmin() ||
+        isTeacher() ||
+        (isVerifiedMember() && section == 'collective') ||
+        (isVerifiedMember() && section == 'boys' && userRole() == 'boy') ||
+        (isVerifiedMember() && section == 'girls' && userRole() == 'girl');
+    }
+
+    function canPostSection(section) {
+      return isAdmin() ||
+        (isTeacher() && section in ['boys', 'girls', 'collective']) ||
+        (isVerifiedMember() && section == 'collective') ||
+        (isVerifiedMember() && section == 'boys' && userRole() == 'boy') ||
+        (isVerifiedMember() && section == 'girls' && userRole() == 'girl');
+    }
+
+    function isValidMediaUrl(url) {
+      return url is string && url.size() >= 1 && url.size() <= 500 && (
+        url.matches('^/api/media/[a-zA-Z0-9_\\-]+$') ||
+        url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$') ||
+        url.matches('^https://[a-zA-Z0-9_\\-\\.]+/.*$')
+      );
+    }
+
+    function isValidOptionalPhotoUrl(url) {
+      return url is string && url.size() <= 500 && (
+        url == '' || url.matches('^https://[a-zA-Z0-9_\\-\\.]+/.*$')
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAllowlist(data, normalizedRoll) {
+      return data.keys().hasAll(['rollNumber', 'normalizedRoll', 'expectedName', 'department', 'batch', 'role', 'claimed', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['rollNumber', 'normalizedRoll', 'expectedName', 'department', 'batch', 'role', 'claimed', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.rollNumber is string && data.rollNumber.size() >= 2 && data.rollNumber.size() <= 32 &&
+        data.normalizedRoll is string && data.normalizedRoll == normalizedRoll && isValidRollId(data.normalizedRoll) &&
+        data.expectedName is string && data.expectedName.size() <= 100 &&
+        data.department is string && data.department.size() <= 80 &&
+        data.batch is string && data.batch.size() <= 20 &&
+        data.role is string && data.role in ['boy', 'girl', 'teacher'] &&
+        data.claimed is bool &&
+        data.claimedByUid is string && data.claimedByUid.size() <= 128 &&
+        data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRollLock(data, normalizedRoll) {
+      return data.keys().hasAll(['uid', 'normalizedRoll', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'normalizedRoll', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.normalizedRoll is string && data.normalizedRoll == normalizedRoll && isValidRollId(data.normalizedRoll) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPhoneLock(data, normalizedPhone) {
+      return data.keys().hasAll(['uid', 'normalizedPhone', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'normalizedPhone', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.normalizedPhone is string && data.normalizedPhone == normalizedPhone && isValidPhoneId(data.normalizedPhone) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUser(data, uid) {
+      return data.keys().hasAll(['uid', 'name', 'rollNumber', 'normalizedRoll', 'department', 'batch', 'role', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'rollNumber', 'normalizedRoll', 'department', 'batch', 'role', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.rollNumber is string && data.rollNumber.size() >= 2 && data.rollNumber.size() <= 32 &&
+        data.normalizedRoll is string && isValidRollId(data.normalizedRoll) &&
+        data.department is string && data.department.size() <= 80 &&
+        data.batch is string && data.batch.size() <= 20 &&
+        data.role is string && data.role in ['boy', 'girl', 'teacher', 'admin'] &&
+        isValidOptionalPhotoUrl(data.photoURL) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserSecret(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'normalizedPhone', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'phone', 'normalizedPhone', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 25 &&
+        data.normalizedPhone is string && isValidPhoneId(data.normalizedPhone) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMemory(data, memoryId) {
+      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'section', 'mediaType', 'mediaUrl', 'mediaFileId', 'title', 'caption', 'location', 'tripDate', 'tripYear', 'likesCount', 'commentsCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'section', 'mediaType', 'mediaUrl', 'mediaFileId', 'title', 'caption', 'location', 'tripDate', 'tripYear', 'likesCount', 'commentsCount', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == memoryId && isValidId(data.id) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 100 &&
+        data.ownerRoll is string && data.ownerRoll.size() >= 2 && data.ownerRoll.size() <= 32 &&
+        data.ownerRole is string && data.ownerRole in ['boy', 'girl', 'teacher', 'admin'] &&
+        data.section is string && data.section in ['boys', 'girls', 'collective'] &&
+        data.mediaType is string && data.mediaType in ['image', 'video'] &&
+        isValidMediaUrl(data.mediaUrl) &&
+        data.mediaFileId is string && data.mediaFileId.size() <= 128 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.caption is string && data.caption.size() <= 1500 &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
+        data.tripDate is string && data.tripDate.size() >= 4 && data.tripDate.size() <= 40 &&
+        data.tripYear is string && data.tripYear.size() == 4 && data.tripYear.matches('^[0-9]{4}$') &&
+        data.likesCount is int && data.likesCount >= 0 &&
+        data.commentsCount is int && data.commentsCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLike(data, uid) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidComment(data, commentId) {
+      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'text', 'createdAt']) &&
+        data.id is string && data.id == commentId && isValidId(data.id) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 100 &&
+        data.ownerRoll is string && data.ownerRoll.size() >= 2 && data.ownerRoll.size() <= 32 &&
+        data.ownerRole is string && data.ownerRole in ['boy', 'girl', 'teacher', 'admin'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || isOwner(uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming(), uid) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /allowlist/{normalizedRoll} {
+      // Verified users may check a single roll number to verify eligibility and assigned group; listing is Admin only.
+      allow get: if isValidRollId(normalizedRoll) && (isAdmin() || isVerified());
+      allow list: if isAdmin();
+      allow create: if isValidRollId(normalizedRoll) &&
+        isAdmin() &&
+        isValidAllowlist(incoming(), normalizedRoll) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().claimed == false &&
+        incoming().claimedByUid == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidRollId(normalizedRoll) &&
+        isValidAllowlist(incoming(), normalizedRoll) && (
+          (
+            isAdmin() &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time
+          ) ||
+          (
+            isVerified() &&
+            existing().claimed == false &&
+            incoming().claimed == true &&
+            incoming().claimedByUid == request.auth.uid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['claimed', 'claimedByUid', 'updatedAt']) &&
+            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/rollLocks/$(normalizedRoll))
+          )
+        );
+      allow delete: if isValidRollId(normalizedRoll) && isAdmin();
+    }
+
+    match /rollLocks/{normalizedRoll} {
+      allow get: if isValidRollId(normalizedRoll) && (isAdmin() || isVerified());
+      allow list: if isAdmin();
+      allow create: if isValidRollId(normalizedRoll) &&
+        isVerified() &&
+        isValidRollLock(incoming(), normalizedRoll) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.normalizedRoll == normalizedRoll &&
+        exists(/databases/$(database)/documents/allowlist/$(normalizedRoll));
+      allow update: if false;
+      allow delete: if isValidRollId(normalizedRoll) && isAdmin();
+    }
+
+    match /phoneLocks/{normalizedPhone} {
+      allow get: if isValidPhoneId(normalizedPhone) && (isAdmin() || (isVerified() && existing().uid == request.auth.uid));
+      allow list: if isAdmin();
+      allow create: if isValidPhoneId(normalizedPhone) &&
+        isVerified() &&
+        isValidPhoneLock(incoming(), normalizedPhone) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/userSecrets/$(request.auth.uid)).data.normalizedPhone == normalizedPhone;
+      allow update: if false;
+      allow delete: if isValidPhoneId(normalizedPhone) && isAdmin();
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (
+        isAdmin() ||
+        isOwner(uid) ||
+        isTeacher() ||
+        (isVerifiedMember() && userRole() == resource.data.role)
+      );
+      allow list: if isAdmin() || isTeacher();
+      allow create: if isValidId(uid) &&
+        isVerified() &&
+        isValidUser(incoming(), uid) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().role == 'admin') ||
+          (
+            incoming().role in ['boy', 'girl', 'teacher'] &&
+            exists(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)) &&
+            get(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimed == false &&
+            get(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.role == incoming().role &&
+            getAfter(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimed == true &&
+            getAfter(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimedByUid == request.auth.uid &&
+            existsAfter(/databases/$(database)/documents/rollLocks/$(incoming().normalizedRoll)) &&
+            existsAfter(/databases/$(database)/documents/userSecrets/$(uid))
+          )
+        );
+      allow update: if isValidId(uid) &&
+        isValidUser(incoming(), uid) && (
+          (
+            isAdmin() &&
+            incoming().uid == existing().uid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time
+          ) ||
+          (
+            isOwner(uid) &&
+            isVerified() &&
+            incoming().uid == existing().uid &&
+            incoming().role == existing().role &&
+            incoming().rollNumber == existing().rollNumber &&
+            incoming().normalizedRoll == existing().normalizedRoll &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'department', 'batch', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /userSecrets/{uid} {
+      // Strictly isolated PII: only owner and Admin can ever read email or mobile number.
+      allow get: if isValidId(uid) && (isAdmin() || isOwner(uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isVerified() &&
+        isValidUserSecret(incoming(), uid) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          existsAfter(/databases/$(database)/documents/phoneLocks/$(incoming().normalizedPhone))
+        );
+      allow update: if isValidId(uid) &&
+        isValidUserSecret(incoming(), uid) &&
+        isAdmin() &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /memories/{memoryId} {
+      allow get: if isValidId(memoryId) && isVerifiedMember() && canViewSection(resource.data.section);
+      allow list: if isVerifiedMember() && (
+        isAdmin() ||
+        isTeacher() ||
+        resource.data.section == 'collective' ||
+        (resource.data.section == 'boys' && userRole() == 'boy') ||
+        (resource.data.section == 'girls' && userRole() == 'girl')
+      );
+      allow create: if isValidId(memoryId) &&
+        isVerifiedMember() &&
+        isValidMemory(incoming(), memoryId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().ownerRole == userRole() &&
+        (isAdmin() || incoming().ownerRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rollNumber) &&
+        canPostSection(incoming().section) &&
+        incoming().likesCount == 0 &&
+        incoming().commentsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(memoryId) &&
+        isVerifiedMember() &&
+        isValidMemory(incoming(), memoryId) && (
+          (
+            isAdmin() &&
+            incoming().id == existing().id &&
+            incoming().ownerUid == existing().ownerUid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time
+          ) ||
+          (
+            incoming().ownerUid == existing().ownerUid &&
+            existing().ownerUid == request.auth.uid &&
+            incoming().section == existing().section &&
+            incoming().mediaType == existing().mediaType &&
+            incoming().mediaUrl == existing().mediaUrl &&
+            incoming().mediaFileId == existing().mediaFileId &&
+            incoming().ownerName == existing().ownerName &&
+            incoming().ownerRoll == existing().ownerRoll &&
+            incoming().ownerRole == existing().ownerRole &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'location', 'tripDate', 'tripYear', 'updatedAt'])
+          ) ||
+          (
+            canViewSection(existing().section) &&
+            incoming().likesCount == existing().likesCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            incoming().updatedAt == request.time &&
+            !exists(/databases/$(database)/documents/memories/$(memoryId)/likes/$(request.auth.uid)) &&
+            existsAfter(/databases/$(database)/documents/memories/$(memoryId)/likes/$(request.auth.uid))
+          ) ||
+          (
+            canViewSection(existing().section) &&
+            incoming().likesCount == existing().likesCount - 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+            incoming().updatedAt == request.time &&
+            exists(/databases/$(database)/documents/memories/$(memoryId)/likes/$(request.auth.uid)) &&
+            !existsAfter(/databases/$(database)/documents/memories/$(memoryId)/likes/$(request.auth.uid))
+          ) ||
+          (
+            canViewSection(existing().section) &&
+            (incoming().commentsCount == existing().commentsCount + 1 || incoming().commentsCount == existing().commentsCount - 1) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt']) &&
+            incoming().updatedAt == request.time
+          )
+        );
+      allow delete: if isValidId(memoryId) && isVerifiedMember() && (isAdmin() || existing().ownerUid == request.auth.uid);
+
+      match /likes/{uid} {
+        allow get: if isValidId(memoryId) && isValidId(uid) && isVerifiedMember() &&
+          canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
+        allow list: if isValidId(memoryId) && isVerifiedMember() &&
+          canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
+        allow create: if isValidId(memoryId) && isValidId(uid) &&
+          isVerifiedMember() &&
+          isOwner(uid) &&
+          isValidLike(incoming(), uid) &&
+          incoming().createdAt == request.time &&
+          canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section) &&
+          getAfter(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount == get(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount + 1;
+        allow update: if false;
+        allow delete: if isValidId(memoryId) && isValidId(uid) &&
+          isVerifiedMember() && (
+            isAdmin() || (
+              isOwner(uid) &&
+              getAfter(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount == get(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount - 1
+            )
+          );
+      }
+
+      match /comments/{commentId} {
+        allow get: if isValidId(memoryId) && isValidId(commentId) && isVerifiedMember() &&
+          canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
+        allow list: if isValidId(memoryId) && isVerifiedMember() &&
+          canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
+        allow create: if isValidId(memoryId) && isValidId(commentId) &&
+          isVerifiedMember() &&
+          isValidComment(incoming(), commentId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().ownerRole == userRole() &&
+          (isAdmin() || incoming().ownerRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rollNumber) &&
+          incoming().createdAt == request.time &&
+          canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
+        allow update: if false;
+        allow delete: if isValidId(memoryId) && isValidId(commentId) && isVerifiedMember() &&
+          (isAdmin() || existing().ownerUid == request.auth.uid);
+      }
+    }
+  }
+}

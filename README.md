@@ -1,11 +1,27 @@
-<div align="center">
+# UniSphere
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+University community app combining batch-prioritized feeds, autoplay videos with custom player controls, WhatsApp-style real-time chat & contacts, and an owner-only admin dashboard.
 
-  <h1>Built with AI Studio</h2>
+**Developer:** Muhammad Sultan Ul Arifeen (BS Physics, Batch 2024)
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Run locally
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```bash
+npm install
+npm run dev
+```
 
-</div>
+The server starts on `http://localhost:3000`.
+
+## Environment variables
+
+Copy `.env.example` to `.env` and configure any optional values:
+
+- `SESSION_SECRET` — secret used to sign session tokens
+- `ADMIN_PHONE` / `ADMIN_PASSWORD` — optional preset admin credentials (if empty, first run opens a one-time Admin Setup screen)
+
+## Deploy via GitHub & Vercel
+
+1. Push this repository to GitHub (`.data/`, `uploads/`, and `.env` are already ignored by `.gitignore`).
+2. Import the repository into Vercel — `vercel.json` is preconfigured to run `npm run build` and serve `dist/`.
+3. **Full-stack note:** This app includes an Express backend (`server.ts`) for authentication, chunked unlimited media uploads (`/api/media/upload/*`), live Server-Sent Events (`/api/events`), and local disk storage. Vercel's static/serverless hosting only serves the frontend cleanly; to keep logins, chats, and video uploads working outside AI Studio, run `server.ts` on a persistent Node host (e.g., Cloud Run, Railway, or Render) and point `/api/*` requests to it.

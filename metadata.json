@@ -1,0 +1,6 @@
+{
+  "name": "CampusReel",
+  "description": "University trip memories and social photo/video archive with verified roll number allowlists, separate boys/girls/collective sections, and an admin moderation dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
