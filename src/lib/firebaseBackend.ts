@@ -28,12 +28,6 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
-  deleteObject,
-  getDownloadURL,
-  ref as storageRef,
-  uploadBytesResumable,
-} from 'firebase/storage';
-import {
   DEVELOPER_INFO,
   PHONE_PATTERN,
   ROLL_PATTERN,
@@ -54,7 +48,8 @@ import {
   type UserProfile,
   type UserRole,
 } from '../types/models';
-import { auth, db, handleFirestoreError, OperationType, storage } from './firebase';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
+import { uploadMediaToCloudinary } from './mediaStorage';
 
 // In-memory store for avatars selected before Firebase Auth signup completes
 const pendingAvatars = new Map<string, File>();
@@ -156,56 +151,12 @@ function friendlyAuthError(error: unknown): string {
   }
 }
 
-function friendlyStorageError(error: unknown): string {
-  const code = (error as { code?: string })?.code || '';
-  if (code === 'storage/unauthorized') {
-    return 'Upload blocked by Firebase Storage rules. Enable Storage and allow authenticated uploads in Firebase Console.';
-  }
-  if (code === 'storage/bucket-not-found' || code === 'storage/project-not-found') {
-    return 'Firebase Storage bucket is not set up yet. Click Get Started under Storage in Firebase Console.';
-  }
-  if (code === 'storage/canceled') {
-    return 'Upload was canceled.';
-  }
-  return error instanceof Error ? error.message : 'Could not upload file to cloud storage.';
-}
-
 async function uploadFileToStorage(
   file: File,
   folder: string,
   onProgress?: (percent: number) => void
 ): Promise<{ fileId: string; mediaUrl: string; mediaType: MediaType; size: number }> {
-  const uid = auth.currentUser?.uid || 'anon';
-  const ext = fileExtFromNameOrType(file);
-  const fileId = `${folder}/${uid}_${randomId('m')}${ext}`;
-  const mediaType = detectMediaType(file);
-  const contentType =
-    file.type ||
-    (mediaType === 'video' ? 'video/mp4' : mediaType === 'audio' ? 'audio/webm' : 'image/jpeg');
-
-  try {
-    const sRef = storageRef(storage, fileId);
-    const task = uploadBytesResumable(sRef, file, { contentType });
-
-    await new Promise<void>((resolve, reject) => {
-      task.on(
-        'state_changed',
-        (snap) => {
-          if (onProgress && snap.totalBytes > 0) {
-            onProgress(Math.min(99, Math.round((snap.bytesTransferred / snap.totalBytes) * 100)));
-          }
-        },
-        (err) => reject(err),
-        () => resolve()
-      );
-    });
-
-    const mediaUrl = await getDownloadURL(sRef);
-    onProgress?.(100);
-    return { fileId, mediaUrl, mediaType, size: file.size };
-  } catch (err) {
-    throw new Error(friendlyStorageError(err));
-  }
+  return uploadMediaToCloudinary(file, folder, onProgress);
 }
 
 async function resolvePendingAvatar(
@@ -1484,16 +1435,10 @@ export const firebaseApi = {
 
   deleteMemory: async (id: string) => {
     if (id.startsWith('sample_')) return { ok: true };
-    let fileId = '';
     try {
-      const snap = await getDoc(doc(db, 'memories', id));
-      if (snap.exists()) fileId = String(snap.data().mediaFileId || '');
       await deleteDoc(doc(db, 'memories', id));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `memories/${id}`);
-    }
-    if (fileId) {
-      await deleteObject(storageRef(storage, fileId)).catch(() => undefined);
     }
     return { ok: true };
   },
@@ -2036,11 +1981,7 @@ export const firebaseApi = {
       return { ok: true };
     }
     try {
-      const msgRef = doc(db, 'rooms', roomId, 'messages', messageId);
-      const snap = await getDoc(msgRef);
-      const fileId = snap.exists() ? String(snap.data().mediaFileId || '') : '';
-      await deleteDoc(msgRef);
-      if (fileId) await deleteObject(storageRef(storage, fileId)).catch(() => undefined);
+      await deleteDoc(doc(db, 'rooms', roomId, 'messages', messageId));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `rooms/${roomId}/messages/${messageId}`);
     }
