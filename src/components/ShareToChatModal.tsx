@@ -24,6 +24,14 @@ export function ShareToChatModal({ memory, onClose, onSent }: ShareToChatModalPr
   const [error, setError] = useState('');
 
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  useEffect(() => {
     api
       .chatDirectory()
       .then((res) => {
@@ -62,7 +70,7 @@ export function ShareToChatModal({ memory, onClose, onSent }: ShareToChatModalPr
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl max-h-[82vh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
+      <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-2xl max-h-[82dvh] flex flex-col overflow-hidden border border-slate-200 dark:border-slate-800">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">Send to chat</h3>
@@ -80,7 +88,7 @@ export function ShareToChatModal({ memory, onClose, onSent }: ShareToChatModalPr
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
           {error && (
             <p className="text-xs text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/60 rounded-lg px-3 py-2 mb-2">
               {error}

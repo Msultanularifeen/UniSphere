@@ -172,8 +172,8 @@ export function VideosHub({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Main YouTube-Style Watch Player */}
       {activeVideo && (
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 sm:rounded-2xl border-y sm:border border-slate-200 dark:border-slate-800 overflow-hidden">
-          <div ref={containerRef} className="relative aspect-video bg-black group">
+        <div className="lg:col-span-8 min-w-0 bg-white dark:bg-slate-900 sm:rounded-2xl border-y sm:border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <div ref={containerRef} className="relative aspect-video bg-black overflow-hidden group">
             {videoError ? (
               <div className="w-full h-full flex flex-col items-center justify-center text-white text-center px-6 gap-2.5">
                 <p className="text-sm font-semibold">This video could not be decoded right now.</p>
@@ -223,7 +223,7 @@ export function VideosHub({
                     setBuffering(false);
                     setVideoError(true);
                   }}
-                  className="w-full h-full object-contain cursor-pointer"
+                  className="w-full h-full max-w-full max-h-full object-contain cursor-pointer"
                 />
 
                 {buffering ? (

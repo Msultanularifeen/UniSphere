@@ -11,6 +11,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidRoomId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidRollId(id) {
       return id is string && id.size() >= 2 && id.size() <= 32 && id.matches('^[A-Z0-9_\\-]+$');
     }
@@ -31,7 +35,7 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
+    function isVerifiedEmail() {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
@@ -40,8 +44,8 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerified() && (
-        request.auth.token.email == 'msultanularifeenofficial@gmail.com' ||
+      return isSignedIn() && (
+        (isVerifiedEmail() && request.auth.token.email == 'msultanularifeenofficial@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -50,51 +54,104 @@ service cloud.firestore {
       return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function userRole() {
       return isAdmin()
         ? 'admin'
-        : (hasUserProfile() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : '');
+        : (hasUserProfile() ? myProfile().role : '');
     }
 
     function isTeacher() {
       return isSignedIn() && userRole() == 'teacher';
     }
 
-    function isVerifiedMember() {
-      return isAdmin() || (isVerified() && hasUserProfile() && userRole() in ['boy', 'girl', 'teacher', 'admin']);
+    function isMember() {
+      return isAdmin() || (isSignedIn() && hasUserProfile() && userRole() in ['boy', 'girl', 'teacher', 'admin']);
+    }
+
+    function isAllowlistRequired() {
+      return exists(/databases/$(database)/documents/settings/brand) &&
+        get(/databases/$(database)/documents/settings/brand).data.requireAllowlist == true;
     }
 
     function canViewSection(section) {
       return isAdmin() ||
         isTeacher() ||
-        (isVerifiedMember() && section == 'collective') ||
-        (isVerifiedMember() && section == 'boys' && userRole() == 'boy') ||
-        (isVerifiedMember() && section == 'girls' && userRole() == 'girl');
+        (isMember() && section == 'collective') ||
+        (isMember() && section == 'boys' && userRole() == 'boy') ||
+        (isMember() && section == 'girls' && userRole() == 'girl');
     }
 
     function canPostSection(section) {
       return isAdmin() ||
         (isTeacher() && section in ['boys', 'girls', 'collective']) ||
-        (isVerifiedMember() && section == 'collective') ||
-        (isVerifiedMember() && section == 'boys' && userRole() == 'boy') ||
-        (isVerifiedMember() && section == 'girls' && userRole() == 'girl');
+        (isMember() && section == 'collective') ||
+        (isMember() && section == 'boys' && userRole() == 'boy') ||
+        (isMember() && section == 'girls' && userRole() == 'girl');
     }
 
     function isValidMediaUrl(url) {
-      return url is string && url.size() >= 1 && url.size() <= 500 && (
-        url.matches('^/api/media/[a-zA-Z0-9_\\-]+$') ||
+      return url is string && url.size() >= 1 && url.size() <= 800 && (
+        url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$') ||
+        url.matches('^https://[a-zA-Z0-9_\\-\\.]+/.*$')
+      );
+    }
+
+    function isValidOptionalMediaUrl(url) {
+      return url is string && url.size() <= 800 && (
+        url == '' ||
         url.matches('^/src/assets/images/[a-zA-Z0-9_\\-]+\\.(jpg|jpeg|png|webp)$') ||
         url.matches('^https://[a-zA-Z0-9_\\-\\.]+/.*$')
       );
     }
 
     function isValidOptionalPhotoUrl(url) {
-      return url is string && url.size() <= 500 && (
+      return url is string && url.size() <= 600 && (
         url == '' || url.matches('^https://[a-zA-Z0-9_\\-\\.]+/.*$')
       );
     }
 
+    function canAccessRoomData(roomId, data) {
+      return isAdmin() || (
+        isMember() && (
+          (roomId == 'group_collective' && data.kind == 'collective') ||
+          (roomId == 'group_boys' && data.kind == 'section' && userRole() in ['boy', 'teacher']) ||
+          (roomId == 'group_girls' && data.kind == 'section' && userRole() in ['girl', 'teacher']) ||
+          (data.kind == 'batch' && roomId.matches('^batch_.*$') && (
+            isTeacher() ||
+            data.section == 'collective' ||
+            (data.section == 'boys' && userRole() == 'boy') ||
+            (data.section == 'girls' && userRole() == 'girl')
+          )) ||
+          (data.kind == 'dm' && roomId.matches('^dm_.*$') && request.auth.uid in data.participantUids)
+        )
+      );
+    }
+
     // --- Validation Blueprints ---
+    function isValidBrandSettings(data) {
+      return data.keys().hasAll(['developerName', 'developerDepartment', 'developerBatch', 'developerPhotoURL', 'developerUid', 'hasAdmin', 'requireAllowlist', 'updatedAt']) &&
+        data.keys().hasOnly(['developerName', 'developerDepartment', 'developerBatch', 'developerPhotoURL', 'developerUid', 'hasAdmin', 'requireAllowlist', 'updatedAt']) &&
+        data.developerName is string && data.developerName.size() >= 2 && data.developerName.size() <= 100 &&
+        data.developerDepartment is string && data.developerDepartment.size() <= 80 &&
+        data.developerBatch is string && data.developerBatch.size() <= 20 &&
+        isValidOptionalPhotoUrl(data.developerPhotoURL) &&
+        data.developerUid is string && data.developerUid.size() <= 128 &&
+        data.hasAdmin is bool &&
+        data.requireAllowlist is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminLock(data) {
+      return data.keys().hasAll(['uid', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
     function isValidAdminRecord(data, uid) {
       return data.keys().hasAll(['uid', 'createdAt']) &&
         data.keys().hasOnly(['uid', 'createdAt']) &&
@@ -103,13 +160,14 @@ service cloud.firestore {
     }
 
     function isValidAllowlist(data, normalizedRoll) {
-      return data.keys().hasAll(['rollNumber', 'normalizedRoll', 'expectedName', 'department', 'batch', 'role', 'claimed', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['rollNumber', 'normalizedRoll', 'expectedName', 'department', 'batch', 'role', 'claimed', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['rollNumber', 'normalizedRoll', 'expectedName', 'department', 'batch', 'semester', 'role', 'claimed', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['rollNumber', 'normalizedRoll', 'expectedName', 'department', 'batch', 'semester', 'role', 'claimed', 'claimedByUid', 'createdByUid', 'createdAt', 'updatedAt']) &&
         data.rollNumber is string && data.rollNumber.size() >= 2 && data.rollNumber.size() <= 32 &&
         data.normalizedRoll is string && data.normalizedRoll == normalizedRoll && isValidRollId(data.normalizedRoll) &&
         data.expectedName is string && data.expectedName.size() <= 100 &&
         data.department is string && data.department.size() <= 80 &&
         data.batch is string && data.batch.size() <= 20 &&
+        data.semester is string && data.semester.size() <= 40 &&
         data.role is string && data.role in ['boy', 'girl', 'teacher'] &&
         data.claimed is bool &&
         data.claimedByUid is string && data.claimedByUid.size() <= 128 &&
@@ -135,16 +193,19 @@ service cloud.firestore {
     }
 
     function isValidUser(data, uid) {
-      return data.keys().hasAll(['uid', 'name', 'rollNumber', 'normalizedRoll', 'department', 'batch', 'role', 'photoURL', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'name', 'rollNumber', 'normalizedRoll', 'department', 'batch', 'role', 'photoURL', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['uid', 'name', 'rollNumber', 'normalizedRoll', 'department', 'batch', 'semester', 'role', 'photoURL', 'mustChangePassword', 'isOnline', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'rollNumber', 'normalizedRoll', 'department', 'batch', 'semester', 'role', 'photoURL', 'mustChangePassword', 'isOnline', 'createdAt', 'updatedAt']) &&
         data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
         data.rollNumber is string && data.rollNumber.size() >= 2 && data.rollNumber.size() <= 32 &&
         data.normalizedRoll is string && isValidRollId(data.normalizedRoll) &&
         data.department is string && data.department.size() <= 80 &&
         data.batch is string && data.batch.size() <= 20 &&
+        data.semester is string && data.semester.size() <= 40 &&
         data.role is string && data.role in ['boy', 'girl', 'teacher', 'admin'] &&
         isValidOptionalPhotoUrl(data.photoURL) &&
+        data.mustChangePassword is bool &&
+        data.isOnline is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -161,24 +222,32 @@ service cloud.firestore {
     }
 
     function isValidMemory(data, memoryId) {
-      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'section', 'mediaType', 'mediaUrl', 'mediaFileId', 'title', 'caption', 'location', 'tripDate', 'tripYear', 'likesCount', 'commentsCount', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'section', 'mediaType', 'mediaUrl', 'mediaFileId', 'title', 'caption', 'location', 'tripDate', 'tripYear', 'likesCount', 'commentsCount', 'createdAt', 'updatedAt']) &&
+      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'ownerBatch', 'ownerDepartment', 'ownerSemester', 'ownerPhotoURL', 'section', 'mediaType', 'mediaUrl', 'mediaFileId', 'title', 'caption', 'location', 'eventDate', 'eventYear', 'likesCount', 'commentsCount', 'isSample', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'ownerBatch', 'ownerDepartment', 'ownerSemester', 'ownerPhotoURL', 'section', 'mediaType', 'mediaUrl', 'mediaFileId', 'title', 'caption', 'location', 'locationPlaceId', 'locationLat', 'locationLng', 'eventDate', 'eventYear', 'likesCount', 'commentsCount', 'isSample', 'createdAt', 'updatedAt']) &&
         data.id is string && data.id == memoryId && isValidId(data.id) &&
         data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
         data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 100 &&
         data.ownerRoll is string && data.ownerRoll.size() >= 2 && data.ownerRoll.size() <= 32 &&
         data.ownerRole is string && data.ownerRole in ['boy', 'girl', 'teacher', 'admin'] &&
+        data.ownerBatch is string && data.ownerBatch.size() <= 20 &&
+        data.ownerDepartment is string && data.ownerDepartment.size() <= 80 &&
+        data.ownerSemester is string && data.ownerSemester.size() <= 40 &&
+        isValidOptionalPhotoUrl(data.ownerPhotoURL) &&
         data.section is string && data.section in ['boys', 'girls', 'collective'] &&
-        data.mediaType is string && data.mediaType in ['image', 'video'] &&
+        data.mediaType is string && data.mediaType in ['image', 'video', 'audio'] &&
         isValidMediaUrl(data.mediaUrl) &&
-        data.mediaFileId is string && data.mediaFileId.size() <= 128 &&
-        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
-        data.caption is string && data.caption.size() <= 1500 &&
-        data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
-        data.tripDate is string && data.tripDate.size() >= 4 && data.tripDate.size() <= 40 &&
-        data.tripYear is string && data.tripYear.size() == 4 && data.tripYear.matches('^[0-9]{4}$') &&
+        data.mediaFileId is string && data.mediaFileId.size() <= 240 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.caption is string && data.caption.size() <= 2000 &&
+        data.location is string && data.location.size() >= 1 && data.location.size() <= 240 &&
+        (!('locationPlaceId' in data) || (data.locationPlaceId is string && data.locationPlaceId.size() <= 200)) &&
+        (!('locationLat' in data) || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90)) &&
+        (!('locationLng' in data) || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180)) &&
+        data.eventDate is string && data.eventDate.size() >= 4 && data.eventDate.size() <= 40 &&
+        data.eventYear is string && data.eventYear.size() == 4 && data.eventYear.matches('^[0-9]{4}$') &&
         data.likesCount is int && data.likesCount >= 0 &&
         data.commentsCount is int && data.commentsCount >= 0 &&
+        data.isSample is bool &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -191,30 +260,154 @@ service cloud.firestore {
     }
 
     function isValidComment(data, commentId) {
-      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'text', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'text', 'createdAt']) &&
+      return data.keys().hasAll(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'ownerPhotoURL', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerUid', 'ownerName', 'ownerRoll', 'ownerRole', 'ownerPhotoURL', 'text', 'createdAt']) &&
         data.id is string && data.id == commentId && isValidId(data.id) &&
         data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
         data.ownerName is string && data.ownerName.size() >= 2 && data.ownerName.size() <= 100 &&
         data.ownerRoll is string && data.ownerRoll.size() >= 2 && data.ownerRoll.size() <= 32 &&
         data.ownerRole is string && data.ownerRole in ['boy', 'girl', 'teacher', 'admin'] &&
+        isValidOptionalPhotoUrl(data.ownerPhotoURL) &&
         data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidChatRoom(data, roomId) {
+      return data.keys().hasAll(['roomId', 'kind', 'title', 'section', 'batchKey', 'participantUids', 'pinnedMessageId', 'lastMessageText', 'lastMessageSenderUid', 'lastMessageSenderName', 'lastMessageType', 'messageCount', 'updatedAt']) &&
+        data.keys().hasOnly(['roomId', 'kind', 'title', 'section', 'batchKey', 'participantUids', 'pinnedMessageId', 'lastMessageText', 'lastMessageSenderUid', 'lastMessageSenderName', 'lastMessageType', 'messageCount', 'updatedAt']) &&
+        data.roomId is string && data.roomId == roomId && isValidRoomId(data.roomId) &&
+        data.kind is string && data.kind in ['collective', 'section', 'batch', 'dm', 'support'] &&
+        data.title is string && data.title.size() <= 120 &&
+        data.section is string && data.section in ['boys', 'girls', 'collective', 'dm', 'support'] &&
+        data.batchKey is string && data.batchKey.size() <= 32 &&
+        data.participantUids is list && data.participantUids.size() <= 2 &&
+        (data.participantUids.size() == 0 || data.participantUids[0] is string) &&
+        data.pinnedMessageId is string && data.pinnedMessageId.size() <= 128 &&
+        data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
+        data.lastMessageSenderUid is string && data.lastMessageSenderUid.size() <= 128 &&
+        data.lastMessageSenderName is string && data.lastMessageSenderName.size() <= 100 &&
+        data.lastMessageType is string && data.lastMessageType.size() <= 20 &&
+        data.messageCount is int && data.messageCount >= 0 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, roomId, messageId) {
+      return data.keys().hasAll(['id', 'roomId', 'senderUid', 'senderName', 'senderRoll', 'senderRole', 'senderPhotoURL', 'text', 'mediaUrl', 'mediaFileId', 'mediaType', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'roomId', 'senderUid', 'senderName', 'senderRoll', 'senderRole', 'senderPhotoURL', 'text', 'mediaUrl', 'mediaFileId', 'mediaType', 'audioDurationSec', 'replyTo', 'reactions', 'readBy', 'starredBy', 'editedAt', 'isGuestInquiry', 'createdAt']) &&
+        data.id is string && data.id == messageId && isValidId(data.id) &&
+        data.roomId is string && data.roomId == roomId && isValidRoomId(data.roomId) &&
+        data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.senderRoll is string && data.senderRoll.size() <= 32 &&
+        data.senderRole is string && data.senderRole in ['boy', 'girl', 'teacher', 'admin'] &&
+        isValidOptionalPhotoUrl(data.senderPhotoURL) &&
+        data.text is string && data.text.size() <= 2000 &&
+        isValidOptionalMediaUrl(data.mediaUrl) &&
+        data.mediaFileId is string && data.mediaFileId.size() <= 240 &&
+        data.mediaType is string && data.mediaType in ['', 'image', 'video', 'audio'] &&
+        (!('audioDurationSec' in data) || (data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 86400)) &&
+        (!('replyTo' in data) || data.replyTo == null || data.replyTo is map) &&
+        (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 20)) &&
+        (!('readBy' in data) || (data.readBy is list && data.readBy.size() <= 200 && (data.readBy.size() == 0 || data.readBy[0] is string))) &&
+        (!('starredBy' in data) || (data.starredBy is list && data.starredBy.size() <= 200 && (data.starredBy.size() == 0 || data.starredBy[0] is string))) &&
+        (!('editedAt' in data) || (data.editedAt is string && data.editedAt.size() <= 40)) &&
+        (!('isGuestInquiry' in data) || data.isGuestInquiry is bool) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTypingStatus(data, uid) {
+      return data.keys().hasAll(['uid', 'name', 'isTyping', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'isTyping', 'updatedAt']) &&
+        data.uid is string && data.uid == uid && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() <= 100 &&
+        data.isTyping is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResetRequest(data, requestId) {
+      return data.keys().hasAll(['id', 'userUid', 'userName', 'rollNumber', 'phone', 'note', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userUid', 'userName', 'rollNumber', 'phone', 'note', 'status', 'createdAt', 'resolvedAt']) &&
+        data.id is string && data.id == requestId && isValidId(data.id) &&
+        data.userUid is string && data.userUid.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        data.rollNumber is string && data.rollNumber.size() <= 32 &&
+        data.phone is string && data.phone.size() <= 25 &&
+        data.note is string && data.note.size() <= 500 &&
+        data.status is string && data.status in ['pending', 'resolved', 'dismissed'] &&
+        data.createdAt is timestamp &&
+        (!('resolvedAt' in data) || (data.resolvedAt is string && data.resolvedAt.size() <= 40));
+    }
+
+    function isValidSupportInquiry(data, inquiryId) {
+      return data.keys().hasAll(['id', 'roomId', 'guestName', 'guestContact', 'guestRoll', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'roomId', 'guestName', 'guestContact', 'guestRoll', 'text', 'createdAt']) &&
+        data.id is string && data.id == inquiryId && isValidId(data.id) &&
+        data.roomId is string && isValidRoomId(data.roomId) &&
+        data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 100 &&
+        data.guestContact is string && data.guestContact.size() <= 150 &&
+        data.guestRoll is string && data.guestRoll.size() <= 32 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1500 &&
         data.createdAt is timestamp;
     }
 
     // --- Collection Rules ---
 
+    match /settings/{settingId} {
+      // Only the non-PII 'brand' document is publicly readable so AuthGate & Developer modal render before login.
+      allow get: if isValidId(settingId) && (settingId == 'brand' || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && (
+        (
+          settingId == 'adminLock' &&
+          isSignedIn() &&
+          !exists(/databases/$(database)/documents/settings/adminLock) &&
+          isValidAdminLock(incoming()) &&
+          incoming().uid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/admins/$(request.auth.uid))
+        ) ||
+        (
+          settingId == 'brand' &&
+          isValidBrandSettings(incoming()) &&
+          incoming().updatedAt == request.time && (
+            isAdmin() || (
+              isSignedIn() &&
+              !exists(/databases/$(database)/documents/settings/adminLock) &&
+              existsAfter(/databases/$(database)/documents/settings/adminLock) &&
+              incoming().developerUid == request.auth.uid &&
+              incoming().hasAdmin == true
+            )
+          )
+        )
+      );
+      allow update: if isValidId(settingId) &&
+        settingId == 'brand' &&
+        isAdmin() &&
+        isValidBrandSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /admins/{uid} {
       allow get: if isValidId(uid) && (isAdmin() || isOwner(uid));
       allow list: if isAdmin();
-      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming(), uid) && incoming().createdAt == request.time;
+      allow create: if isValidId(uid) &&
+        isSignedIn() &&
+        isValidAdminRecord(incoming(), uid) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            uid == request.auth.uid &&
+            !exists(/databases/$(database)/documents/settings/adminLock) &&
+            existsAfter(/databases/$(database)/documents/settings/adminLock) &&
+            getAfter(/databases/$(database)/documents/settings/adminLock).data.uid == request.auth.uid
+          )
+        );
       allow update: if false;
       allow delete: if isValidId(uid) && isAdmin();
     }
 
     match /allowlist/{normalizedRoll} {
-      // Verified users may check a single roll number to verify eligibility and assigned group; listing is Admin only.
-      allow get: if isValidRollId(normalizedRoll) && (isAdmin() || isVerified());
+      allow get: if isValidRollId(normalizedRoll) && (isAdmin() || isSignedIn());
       allow list: if isAdmin();
       allow create: if isValidRollId(normalizedRoll) &&
         isAdmin() &&
@@ -232,7 +425,7 @@ service cloud.firestore {
             incoming().updatedAt == request.time
           ) ||
           (
-            isVerified() &&
+            isSignedIn() &&
             existing().claimed == false &&
             incoming().claimed == true &&
             incoming().claimedByUid == request.auth.uid &&
@@ -247,25 +440,24 @@ service cloud.firestore {
     }
 
     match /rollLocks/{normalizedRoll} {
-      allow get: if isValidRollId(normalizedRoll) && (isAdmin() || isVerified());
+      allow get: if isValidRollId(normalizedRoll) && (isAdmin() || isSignedIn());
       allow list: if isAdmin();
       allow create: if isValidRollId(normalizedRoll) &&
-        isVerified() &&
+        isSignedIn() &&
         isValidRollLock(incoming(), normalizedRoll) &&
         incoming().uid == request.auth.uid &&
         incoming().createdAt == request.time &&
         existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.normalizedRoll == normalizedRoll &&
-        exists(/databases/$(database)/documents/allowlist/$(normalizedRoll));
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.normalizedRoll == normalizedRoll;
       allow update: if false;
       allow delete: if isValidRollId(normalizedRoll) && isAdmin();
     }
 
     match /phoneLocks/{normalizedPhone} {
-      allow get: if isValidPhoneId(normalizedPhone) && (isAdmin() || (isVerified() && existing().uid == request.auth.uid));
+      allow get: if isValidPhoneId(normalizedPhone) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin();
       allow create: if isValidPhoneId(normalizedPhone) &&
-        isVerified() &&
+        isSignedIn() &&
         isValidPhoneLock(incoming(), normalizedPhone) &&
         incoming().uid == request.auth.uid &&
         incoming().createdAt == request.time &&
@@ -280,25 +472,42 @@ service cloud.firestore {
         isAdmin() ||
         isOwner(uid) ||
         isTeacher() ||
-        (isVerifiedMember() && userRole() == resource.data.role)
+        (isMember() && (resource.data.role == 'admin' || resource.data.role == 'teacher' || userRole() == resource.data.role))
       );
-      allow list: if isAdmin() || isTeacher();
+      allow list: if isAdmin() || isTeacher() || (
+        isMember() && (
+          resource.data.role == 'admin' ||
+          resource.data.role == 'teacher' ||
+          resource.data.role == userRole()
+        )
+      );
       allow create: if isValidId(uid) &&
-        isVerified() &&
+        isSignedIn() &&
         isValidUser(incoming(), uid) &&
         incoming().uid == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && (
-          (isAdmin() && incoming().role == 'admin') ||
+          (
+            incoming().role == 'admin' &&
+            (isAdmin() || (
+              !exists(/databases/$(database)/documents/settings/adminLock) &&
+              existsAfter(/databases/$(database)/documents/settings/adminLock) &&
+              existsAfter(/databases/$(database)/documents/admins/$(uid))
+            ))
+          ) ||
           (
             incoming().role in ['boy', 'girl', 'teacher'] &&
-            exists(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)) &&
-            get(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimed == false &&
-            get(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.role == incoming().role &&
-            getAfter(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimed == true &&
-            getAfter(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimedByUid == request.auth.uid &&
             existsAfter(/databases/$(database)/documents/rollLocks/$(incoming().normalizedRoll)) &&
-            existsAfter(/databases/$(database)/documents/userSecrets/$(uid))
+            existsAfter(/databases/$(database)/documents/userSecrets/$(uid)) &&
+            (
+              !isAllowlistRequired() || (
+                exists(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)) &&
+                get(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimed == false &&
+                get(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.role == incoming().role &&
+                getAfter(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimed == true &&
+                getAfter(/databases/$(database)/documents/allowlist/$(incoming().normalizedRoll)).data.claimedByUid == request.auth.uid
+              )
+            )
           )
         );
       allow update: if isValidId(uid) &&
@@ -311,25 +520,25 @@ service cloud.firestore {
           ) ||
           (
             isOwner(uid) &&
-            isVerified() &&
+            isSignedIn() &&
             incoming().uid == existing().uid &&
             incoming().role == existing().role &&
             incoming().rollNumber == existing().rollNumber &&
             incoming().normalizedRoll == existing().normalizedRoll &&
             incoming().createdAt == existing().createdAt &&
             incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'department', 'batch', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'department', 'batch', 'semester', 'mustChangePassword', 'isOnline', 'updatedAt'])
           )
         );
       allow delete: if isValidId(uid) && isAdmin();
     }
 
     match /userSecrets/{uid} {
-      // Strictly isolated PII: only owner and Admin can ever read email or mobile number.
+      // Strictly isolated PII: only owner and Admin can ever read phone number or email.
       allow get: if isValidId(uid) && (isAdmin() || isOwner(uid));
       allow list: if isAdmin();
       allow create: if isValidId(uid) &&
-        isVerified() &&
+        isSignedIn() &&
         isValidUserSecret(incoming(), uid) &&
         incoming().uid == request.auth.uid &&
         incoming().createdAt == request.time &&
@@ -347,8 +556,8 @@ service cloud.firestore {
     }
 
     match /memories/{memoryId} {
-      allow get: if isValidId(memoryId) && isVerifiedMember() && canViewSection(resource.data.section);
-      allow list: if isVerifiedMember() && (
+      allow get: if isValidId(memoryId) && isMember() && canViewSection(resource.data.section);
+      allow list: if isMember() && (
         isAdmin() ||
         isTeacher() ||
         resource.data.section == 'collective' ||
@@ -356,18 +565,18 @@ service cloud.firestore {
         (resource.data.section == 'girls' && userRole() == 'girl')
       );
       allow create: if isValidId(memoryId) &&
-        isVerifiedMember() &&
+        isMember() &&
         isValidMemory(incoming(), memoryId) &&
         incoming().ownerUid == request.auth.uid &&
         incoming().ownerRole == userRole() &&
-        (isAdmin() || incoming().ownerRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rollNumber) &&
+        (isAdmin() || incoming().ownerRoll == myProfile().rollNumber) &&
         canPostSection(incoming().section) &&
         incoming().likesCount == 0 &&
         incoming().commentsCount == 0 &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(memoryId) &&
-        isVerifiedMember() &&
+        isMember() &&
         isValidMemory(incoming(), memoryId) && (
           (
             isAdmin() &&
@@ -388,7 +597,7 @@ service cloud.firestore {
             incoming().ownerRole == existing().ownerRole &&
             incoming().createdAt == existing().createdAt &&
             incoming().updatedAt == request.time &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'location', 'tripDate', 'tripYear', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'location', 'locationPlaceId', 'locationLat', 'locationLng', 'eventDate', 'eventYear', 'updatedAt'])
           ) ||
           (
             canViewSection(existing().section) &&
@@ -413,15 +622,19 @@ service cloud.firestore {
             incoming().updatedAt == request.time
           )
         );
-      allow delete: if isValidId(memoryId) && isVerifiedMember() && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow delete: if isValidId(memoryId) && isMember() && (
+        isAdmin() ||
+        existing().ownerUid == request.auth.uid ||
+        existing().isSample == true
+      );
 
       match /likes/{uid} {
-        allow get: if isValidId(memoryId) && isValidId(uid) && isVerifiedMember() &&
+        allow get: if isValidId(memoryId) && isValidId(uid) && isMember() &&
           canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
-        allow list: if isValidId(memoryId) && isVerifiedMember() &&
+        allow list: if isValidId(memoryId) && isMember() &&
           canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
         allow create: if isValidId(memoryId) && isValidId(uid) &&
-          isVerifiedMember() &&
+          isMember() &&
           isOwner(uid) &&
           isValidLike(incoming(), uid) &&
           incoming().createdAt == request.time &&
@@ -429,7 +642,7 @@ service cloud.firestore {
           getAfter(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount == get(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount + 1;
         allow update: if false;
         allow delete: if isValidId(memoryId) && isValidId(uid) &&
-          isVerifiedMember() && (
+          isMember() && (
             isAdmin() || (
               isOwner(uid) &&
               getAfter(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount == get(/databases/$(database)/documents/memories/$(memoryId)).data.likesCount - 1
@@ -438,22 +651,126 @@ service cloud.firestore {
       }
 
       match /comments/{commentId} {
-        allow get: if isValidId(memoryId) && isValidId(commentId) && isVerifiedMember() &&
+        allow get: if isValidId(memoryId) && isValidId(commentId) && isMember() &&
           canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
-        allow list: if isValidId(memoryId) && isVerifiedMember() &&
+        allow list: if isValidId(memoryId) && isMember() &&
           canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
         allow create: if isValidId(memoryId) && isValidId(commentId) &&
-          isVerifiedMember() &&
+          isMember() &&
           isValidComment(incoming(), commentId) &&
           incoming().ownerUid == request.auth.uid &&
           incoming().ownerRole == userRole() &&
-          (isAdmin() || incoming().ownerRoll == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.rollNumber) &&
+          (isAdmin() || incoming().ownerRoll == myProfile().rollNumber) &&
           incoming().createdAt == request.time &&
           canViewSection(get(/databases/$(database)/documents/memories/$(memoryId)).data.section);
         allow update: if false;
-        allow delete: if isValidId(memoryId) && isValidId(commentId) && isVerifiedMember() &&
+        allow delete: if isValidId(memoryId) && isValidId(commentId) && isMember() &&
           (isAdmin() || existing().ownerUid == request.auth.uid);
       }
+    }
+
+    match /rooms/{roomId} {
+      allow get: if isValidRoomId(roomId) && isMember() && canAccessRoomData(roomId, resource.data);
+      allow list: if isMember() && (
+        isAdmin() ||
+        resource.data.roomId == 'group_collective' ||
+        (resource.data.roomId == 'group_boys' && userRole() in ['boy', 'teacher']) ||
+        (resource.data.roomId == 'group_girls' && userRole() in ['girl', 'teacher']) ||
+        (resource.data.kind == 'batch' && (
+          isTeacher() ||
+          resource.data.section == 'collective' ||
+          (resource.data.section == 'boys' && userRole() == 'boy') ||
+          (resource.data.section == 'girls' && userRole() == 'girl')
+        )) ||
+        (resource.data.kind == 'dm' && request.auth.uid in resource.data.participantUids)
+      );
+      allow create: if isValidRoomId(roomId) &&
+        isMember() &&
+        isValidChatRoom(incoming(), roomId) &&
+        canAccessRoomData(roomId, incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidRoomId(roomId) &&
+        isMember() &&
+        isValidChatRoom(incoming(), roomId) &&
+        canAccessRoomData(roomId, existing()) &&
+        incoming().roomId == existing().roomId &&
+        incoming().kind == existing().kind &&
+        incoming().section == existing().section &&
+        incoming().participantUids == existing().participantUids &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['pinnedMessageId', 'lastMessageText', 'lastMessageSenderUid', 'lastMessageSenderName', 'lastMessageType', 'messageCount', 'updatedAt']);
+      allow delete: if isValidRoomId(roomId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidRoomId(roomId) && isValidId(messageId) && isMember() &&
+          canAccessRoomData(roomId, get(/databases/$(database)/documents/rooms/$(roomId)).data);
+        allow list: if isValidRoomId(roomId) && isMember() &&
+          canAccessRoomData(roomId, get(/databases/$(database)/documents/rooms/$(roomId)).data);
+        allow create: if isValidRoomId(roomId) && isValidId(messageId) &&
+          isMember() &&
+          isValidChatMessage(incoming(), roomId, messageId) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().senderRole == userRole() &&
+          incoming().createdAt == request.time &&
+          canAccessRoomData(roomId, get(/databases/$(database)/documents/rooms/$(roomId)).data);
+        allow update: if isValidRoomId(roomId) && isValidId(messageId) &&
+          isMember() &&
+          isValidChatMessage(incoming(), roomId, messageId) &&
+          canAccessRoomData(roomId, get(/databases/$(database)/documents/rooms/$(roomId)).data) &&
+          incoming().id == existing().id &&
+          incoming().roomId == existing().roomId &&
+          incoming().senderUid == existing().senderUid &&
+          incoming().createdAt == existing().createdAt && (
+            isAdmin() ||
+            (
+              existing().senderUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['text', 'editedAt'])
+            ) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'readBy', 'starredBy'])
+          );
+        allow delete: if isValidRoomId(roomId) && isValidId(messageId) && isMember() &&
+          (isAdmin() || existing().senderUid == request.auth.uid);
+      }
+
+      match /typing/{uid} {
+        allow get: if isValidRoomId(roomId) && isValidId(uid) && isMember() &&
+          canAccessRoomData(roomId, get(/databases/$(database)/documents/rooms/$(roomId)).data);
+        allow list: if isValidRoomId(roomId) && isMember() &&
+          canAccessRoomData(roomId, get(/databases/$(database)/documents/rooms/$(roomId)).data);
+        allow create, update: if isValidRoomId(roomId) && isValidId(uid) &&
+          isMember() &&
+          isOwner(uid) &&
+          isValidTypingStatus(incoming(), uid) &&
+          incoming().updatedAt == request.time &&
+          canAccessRoomData(roomId, get(/databases/$(database)/documents/rooms/$(roomId)).data);
+        allow delete: if isValidRoomId(roomId) && isValidId(uid) && isMember() && (isOwner(uid) || isAdmin());
+      }
+    }
+
+    match /resetRequests/{requestId} {
+      // Write-only dropbox for forgot-password requests; only Admin can read or manage.
+      allow get, list: if isAdmin();
+      allow create: if isValidId(requestId) &&
+        isValidResetRequest(incoming(), requestId) &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidResetRequest(incoming(), requestId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAt']);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /supportInquiries/{inquiryId} {
+      // Write-only dropbox for Contact Developer modal; only Admin can read or manage.
+      allow get, list: if isAdmin();
+      allow create: if isValidId(inquiryId) &&
+        isValidSupportInquiry(incoming(), inquiryId) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(inquiryId) && isAdmin();
     }
   }
 }

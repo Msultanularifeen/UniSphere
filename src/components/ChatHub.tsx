@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import { subscribeRoomUpdates } from '../lib/firebaseBackend';
 import {
   DEPARTMENTS,
   DEVELOPER_INFO,
@@ -261,6 +262,7 @@ export function ChatHub({
     setActiveMenuMsgId('');
     setTypingUserName('');
 
+    let unsubscribe: () => void = () => {};
     api
       .roomMessages(activeRoomId)
       .then((res) => {
@@ -276,6 +278,33 @@ export function ChatHub({
         setContacts((prev) =>
           prev.map((c) => (c.roomId === activeRoomId ? { ...c, unreadCount: 0 } : c))
         );
+        unsubscribe = subscribeRoomUpdates(activeRoomId, {
+          onMessage: (msg) => {
+            setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+            setTimeout(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), 40);
+            if (msg.senderUid !== currentUser.uid) {
+              void api.markRoomRead(activeRoomId).catch(() => undefined);
+            }
+          },
+          onMessageUpdated: (msg) => {
+            setMessages((prev) => prev.map((m) => (m.id === msg.id ? msg : m)));
+          },
+          onMessageDeleted: (msgId) => {
+            setMessages((prev) => prev.filter((m) => m.id !== msgId));
+          },
+          onPinned: (pinnedId) => {
+            setPinnedMessageId(pinnedId);
+          },
+          onTyping: (ev) => {
+            if (ev.isTyping) {
+              setTypingUserName(ev.name);
+              if (remoteTypingTimerRef.current) window.clearTimeout(remoteTypingTimerRef.current);
+              remoteTypingTimerRef.current = window.setTimeout(() => setTypingUserName(''), 3200);
+            } else {
+              setTypingUserName('');
+            }
+          },
+        });
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Could not load messages.');
@@ -285,8 +314,9 @@ export function ChatHub({
       });
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, [activeRoomId]);
+  }, [activeRoomId, currentUser.uid]);
 
   // Real-time SSE incoming message
   useEffect(() => {

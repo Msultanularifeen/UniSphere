@@ -57,7 +57,7 @@ export function IntroModal({
       aria-modal="true"
       aria-label="Welcome to UniSphere"
     >
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[28px] overflow-hidden shadow-2xl">
+      <div className="w-full max-w-md max-h-[92dvh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-[28px] shadow-2xl">
         {/* High-Contrast Animated Stage */}
         <div className="relative h-72 sm:h-80 bg-gradient-to-br from-slate-950 via-blue-950 to-sky-900 flex items-center justify-center overflow-hidden p-6 select-none">
           {/* Ambient drifting glow orbs */}
@@ -90,6 +90,7 @@ export function IntroModal({
                   <img
                     src={safeDevPhoto}
                     alt={developerName}
+                    referrerPolicy="no-referrer"
                     onError={() => setImgErr(true)}
                     className="w-9 h-9 rounded-full object-cover border-2 border-white/80 shrink-0"
                   />

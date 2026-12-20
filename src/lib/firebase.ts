@@ -1,15 +1,19 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const ADMIN_EMAIL = 'msultanularifeenofficial@gmail.com';
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
+export const FIREBASE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
 
 const app = initializeApp(firebaseConfig);
 
 // Always pass firestoreDatabaseId explicitly so Enterprise database routing resolves properly.
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -67,12 +71,15 @@ export function handleFirestoreError(
 
 export function isPermissionDenied(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return message.includes('permission-denied') || message.includes('Missing or insufficient permissions');
+  return (
+    message.includes('permission-denied') ||
+    message.includes('Missing or insufficient permissions')
+  );
 }
 
 async function testConnection() {
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await getDocFromServer(doc(db, 'settings', 'brand'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration.');

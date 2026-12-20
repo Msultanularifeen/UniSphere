@@ -166,8 +166,8 @@ export function FeedPostCard({
                 </span>
               )}
               {memory.isSample && (
-                <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">
-                  Sample
+                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 shrink-0">
+                  · Preview
                 </span>
               )}
             </p>
@@ -200,7 +200,7 @@ export function FeedPostCard({
         <button
           type="button"
           onClick={() => onOpen(memory)}
-          className="text-left text-base font-bold text-slate-900 dark:text-white hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
+          className="text-left text-base font-bold text-slate-900 dark:text-white hover:text-blue-700 dark:hover:text-blue-400 transition-colors break-words"
         >
           {memory.title}
         </button>
@@ -208,7 +208,7 @@ export function FeedPostCard({
           <button
             type="button"
             onClick={() => onOpenLocation?.(memory)}
-            className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400 hover:underline text-left"
+            className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400 hover:underline text-left break-words"
           >
             <MapPin className="w-3.5 h-3.5 shrink-0" />
             <span>{memory.location}</span>
@@ -217,7 +217,7 @@ export function FeedPostCard({
           <span>{formatShortDate(memory.eventDate)}</span>
         </p>
         {memory.caption && (
-          <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed pt-0.5 whitespace-pre-wrap">
+          <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed pt-0.5 whitespace-pre-wrap break-words">
             {memory.caption}
           </p>
         )}
@@ -259,7 +259,7 @@ export function FeedPostCard({
         </div>
       ) : memory.mediaType === 'video' ? (
         <div
-          className="relative w-full bg-black overflow-hidden aspect-[4/3] sm:aspect-[16/10] group cursor-pointer"
+          className="relative w-full min-w-0 bg-black overflow-hidden aspect-[4/3] sm:aspect-[16/10] group cursor-pointer"
           onClick={togglePlay}
         >
           <video
@@ -380,7 +380,7 @@ export function FeedPostCard({
           </div>
         </div>
       ) : (
-        <div className="relative block w-full bg-slate-950 overflow-hidden aspect-[4/3] sm:aspect-[16/10] group">
+        <div className="relative block w-full min-w-0 bg-slate-950 overflow-hidden aspect-[4/3] sm:aspect-[16/10] group">
           <button
             type="button"
             onClick={() => onOpen(memory)}
@@ -404,7 +404,7 @@ export function FeedPostCard({
                 onOpenFullscreenPhoto(memory);
               }}
               aria-label="Open photo in full screen"
-              className="absolute top-3 right-3 h-8 px-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white text-[11px] font-semibold inline-flex items-center gap-1 backdrop-blur-sm transition-opacity"
+              className="absolute top-3 right-3 h-8 px-2.5 rounded-full bg-black/70 hover:bg-black/85 text-white text-[11px] font-semibold inline-flex items-center gap-1 backdrop-blur-sm transition-colors"
             >
               <Maximize2 className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Full screen</span>

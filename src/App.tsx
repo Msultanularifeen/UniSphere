@@ -20,6 +20,12 @@ import {
 } from 'lucide-react';
 import { api } from './lib/api';
 import {
+  setPresenceOnline,
+  subscribeAuthUser,
+  subscribeOnlineUsers,
+  subscribePendingResets,
+} from './lib/firebaseBackend';
+import {
   DEVELOPER_INFO,
   getAllowedSections,
   roleLabel,
@@ -167,7 +173,7 @@ function UniSphereApp() {
     setTimeout(() => setToast(''), 4000);
   }, []);
 
-  // Restore session silently via HttpOnly cookie -> in-memory Bearer token
+  // Restore session and listen to Firebase Auth state changes
   useEffect(() => {
     api
       .publicBrand()
@@ -176,11 +182,11 @@ function UniSphereApp() {
         setDeveloperUid(b.developerUid || '');
       })
       .catch(() => undefined);
-    api
-      .me()
-      .then((res) => setUser(res.user))
-      .catch(() => setUser(null))
-      .finally(() => setAuthReady(true));
+    const unsub = subscribeAuthUser((nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+    });
+    return () => unsub();
   }, []);
 
   // Fetch initial pending reset count for Admin badge
@@ -234,146 +240,35 @@ function UniSphereApp() {
     void loadSidebarContacts();
   }, [user, loadSidebarContacts]);
 
-  // Real-time Server-Sent Events stream (chat messages, live posts, likes, presence, admin alerts)
+  // Real-time Firestore presence, visibility, and admin reset-request alerts
   useEffect(() => {
     if (!user) return;
-    const es = new EventSource('/api/events', { withCredentials: true });
+    void setPresenceOnline(true);
 
-    es.addEventListener('presence', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as { onlineUids?: string[] };
-        setOnlineUids(new Set(data.onlineUids || []));
-      } catch {
-        // ignore
-      }
+    const onVisibility = () => {
+      void setPresenceOnline(document.visibilityState === 'visible');
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    const unsubPresence = subscribeOnlineUsers(user, (uids) => {
+      setOnlineUids(uids);
     });
 
-    es.addEventListener('memory:created', (ev) => {
-      try {
-        const created = JSON.parse((ev as MessageEvent).data) as MemoryPost;
-        setMemories((prev) => (prev.some((m) => m.id === created.id) ? prev : [created, ...prev]));
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('memory:updated', (ev) => {
-      try {
-        const updated = JSON.parse((ev as MessageEvent).data) as MemoryPost;
-        setMemories((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
-        setSelectedMemory((prev) => (prev && prev.id === updated.id ? updated : prev));
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('memory:deleted', (ev) => {
-      try {
-        const { id } = JSON.parse((ev as MessageEvent).data) as { id: string };
-        setMemories((prev) => prev.filter((m) => m.id !== id));
-        setSelectedMemory((prev) => (prev && prev.id === id ? null : prev));
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('chat:message', (ev) => {
-      try {
-        const msg = JSON.parse((ev as MessageEvent).data) as ChatMessage;
-        setIncomingChatMsg(msg);
-        if (msg.senderUid !== user.uid) {
-          setUnreadChats((c) => c + 1);
-        }
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('chat:updated', (ev) => {
-      try {
-        const msg = JSON.parse((ev as MessageEvent).data) as ChatMessage;
-        setUpdatedChatMsg(msg);
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('chat:deleted', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as {
-          roomId: string;
-          messageId: string;
-        };
-        setDeletedChatMsg(data);
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('chat:typing', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as {
-          roomId: string;
-          uid: string;
-          name: string;
-          isTyping: boolean;
-        };
-        setTypingEvent(data);
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('chat:read', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as {
-          roomId: string;
-          readerUid: string;
-        };
-        setReadEvent(data);
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('chat:pinned', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as {
-          roomId: string;
-          pinnedMessageId: string;
-        };
-        setPinnedEvent(data);
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('admin:dev_message', (ev) => {
-      try {
-        const data = JSON.parse((ev as MessageEvent).data) as {
-          roomId: string;
-          senderName: string;
-        };
-        setUnreadChats((c) => c + 1);
-        showToast(`New developer message from ${data.senderName}`);
-      } catch {
-        // ignore
-      }
-    });
-
-    es.addEventListener('admin:reset_request', (ev) => {
-      try {
-        const reqItem = JSON.parse((ev as MessageEvent).data) as PasswordResetRequest;
-        setIncomingResetRequest(reqItem);
-        setPendingResets((c) => c + 1);
-        showToast(`Password reset request from ${reqItem.userName}`);
-      } catch {
-        // ignore
-      }
-    });
+    const unsubResets =
+      user.role === 'admin'
+        ? subscribePendingResets(
+            (count) => setPendingResets(count),
+            (reqItem) => {
+              setIncomingResetRequest(reqItem);
+              showToast(`Password reset request from ${reqItem.userName}`);
+            }
+          )
+        : () => undefined;
 
     return () => {
-      es.close();
+      document.removeEventListener('visibilitychange', onVisibility);
+      unsubPresence();
+      unsubResets();
     };
   }, [user, showToast]);
 
@@ -556,9 +451,9 @@ function UniSphereApp() {
 
       {/* Live Toast Notification */}
       {toast && (
-        <div className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-lg flex items-center gap-2 whitespace-nowrap">
-          <Check className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600" />
-          <span>{toast}</span>
+        <div className="fixed bottom-20 md:bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] px-4 py-2.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-lg flex items-center gap-2">
+          <Check className="w-3.5 h-3.5 shrink-0 text-emerald-400 dark:text-emerald-600" />
+          <span className="truncate">{toast}</span>
         </div>
       )}
 
@@ -578,8 +473,8 @@ function UniSphereApp() {
           </button>
 
           {/* Search bar */}
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <div className="relative flex-1 min-w-0 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
             <input
               type="search"
               value={searchQuery}
@@ -587,7 +482,7 @@ function UniSphereApp() {
                 setSearchQuery(e.target.value);
                 if (activeTab !== 'home' && activeTab !== 'videos') setActiveTab('home');
               }}
-              placeholder="Search posts, department, semester, batch..."
+              placeholder="Search posts, dept, batch..."
               className="w-full h-9 pl-9 pr-3 text-sm bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white rounded-full focus:bg-white dark:focus:bg-slate-950 focus:ring-2 focus:ring-blue-600 outline-none"
             />
           </div>
@@ -802,17 +697,13 @@ function UniSphereApp() {
                   onClick={() => setShowDeveloper(true)}
                   className="w-full pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2.5 text-left text-[11px] text-slate-400 dark:text-slate-500 hover:opacity-90 transition-opacity"
                 >
-                  {safeImageUrl(developerPhotoURL) ? (
-                    <img
-                      src={safeImageUrl(developerPhotoURL)}
-                      alt={DEVELOPER_INFO.name}
-                      className="w-9 h-9 rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-9 h-9 rounded-full bg-blue-700 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {DEVELOPER_INFO.initials}
-                    </div>
-                  )}
+                  <UserAvatar
+                    uid="developer-profile"
+                    name={DEVELOPER_INFO.name}
+                    photoURL={developerPhotoURL}
+                    className="w-9 h-9 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0"
+                    textClassName="text-[10px]"
+                  />
                   <div className="min-w-0">
                     <p className="text-[10px]">About &amp; Contact Dev</p>
                     <p className="font-semibold text-slate-700 dark:text-slate-200 truncate">
@@ -1077,14 +968,16 @@ function UniSphereApp() {
           videoOnly={uploadVideoOnly}
           onClose={() => setUploadOpen(false)}
           onUploaded={(createdList, clearedSamples) => {
+            const hadSamples = memories.some((m) => m.isSample);
+            const clearNow = Boolean(clearedSamples && clearedSamples > 0) || (hadSamples && createdList.length > 0);
             setMemories((prev) => {
-              const withoutSamples = clearedSamples ? prev.filter((m) => !m.isSample) : prev;
+              const withoutSamples = clearNow ? prev.filter((m) => !m.isSample) : prev;
               const existingIds = new Set(withoutSamples.map((m) => m.id));
               const fresh = createdList.filter((m) => !existingIds.has(m.id));
               return [...fresh.reverse(), ...withoutSamples];
             });
-            if (clearedSamples && clearedSamples > 0) {
-              showToast('Your real posts are live — sample posts were automatically cleared.');
+            if (clearNow) {
+              showToast('Your real posts are live — sample posts were cleared.');
             } else if (createdList.length > 1) {
               showToast(`${createdList.length} numbered posts published!`);
             } else {

@@ -273,21 +273,32 @@ export function formatChatTime(iso: string): string {
 }
 
 let activeMediaToken: string | null = null;
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 
 export function setActiveMediaToken(token: string | null) {
   activeMediaToken = token;
 }
 
+export function apiUrl(path: string): string {
+  if (!path.startsWith('/')) return path;
+  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
+}
+
 export function safeImageUrl(url: string): string {
   if (!url) return '';
   if (url.startsWith('/api/media/')) {
-    if (activeMediaToken && !url.includes('mt=')) {
-      const sep = url.includes('?') ? '&' : '?';
-      return `${url}${sep}mt=${encodeURIComponent(activeMediaToken)}`;
+    const base = apiUrl(url);
+    if (activeMediaToken && !base.includes('mt=')) {
+      const sep = base.includes('?') ? '&' : '?';
+      return `${base}${sep}mt=${encodeURIComponent(activeMediaToken)}`;
     }
-    return url;
+    return base;
   }
-  if (url.startsWith('/src/assets/images/') || url.startsWith('https://')) {
+  if (
+    url.startsWith('/src/assets/images/') ||
+    url.startsWith('https://') ||
+    url.startsWith('blob:')
+  ) {
     return url;
   }
   return '';

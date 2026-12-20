@@ -263,8 +263,11 @@ export function AdminDashboard({
   const handleCopyTempPass = async () => {
     if (!issuedCred) return;
     try {
+      const digits = issuedCred.phone.replace(/\D/g, '');
       await navigator.clipboard.writeText(
-        `UniSphere login\nMobile: ${issuedCred.phone}\nTemporary Password: ${issuedCred.tempPassword}\n(Please change it after signing in.)`
+        digits
+          ? `p_${digits}@users.unisphere.app`
+          : issuedCred.phone || issuedCred.userName
       );
       setCopiedCred(true);
       setTimeout(() => setCopiedCred(false), 2500);
@@ -460,7 +463,7 @@ export function AdminDashboard({
               <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400">
                 <KeyRound className="w-5 h-5" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Temporary password ready
+                  Password reset instructions
                 </h3>
               </div>
               <button
@@ -473,21 +476,30 @@ export function AdminDashboard({
             </div>
 
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              For security, UniSphere never stores plain passwords. Share this one-time temporary
-              password privately with <strong>{issuedCred.userName}</strong>. They will be asked to
-              pick their own new password right after signing in.
+              For security, UniSphere never stores plain passwords. To set a new password for{' '}
+              <strong>{issuedCred.userName}</strong>, open{' '}
+              <strong>Firebase Console → Authentication → Users</strong>, find their account below,
+              and update their password there.
             </p>
 
             <div className="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center justify-between text-xs gap-2">
                 <span className="text-slate-500 dark:text-slate-400">Mobile</span>
                 <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                  {issuedCred.phone}
+                  {issuedCred.phone || 'Not provided'}
                 </span>
               </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500 dark:text-slate-400">Temporary Password</span>
-                <span className="font-mono text-base font-bold text-blue-700 dark:text-blue-400 select-all">
+              {issuedCred.phone.replace(/\D/g, '') && (
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Auth Email</span>
+                  <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-400 select-all break-all">
+                    p_{issuedCred.phone.replace(/\D/g, '')}@users.unisphere.app
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="text-slate-500 dark:text-slate-400">Status</span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
                   {issuedCred.tempPassword}
                 </span>
               </div>
@@ -500,7 +512,7 @@ export function AdminDashboard({
                 className="flex-1 h-11 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 {copiedCred ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                {copiedCred ? 'Copied!' : 'Copy details to share'}
+                {copiedCred ? 'Copied!' : 'Copy Auth email'}
               </button>
               <button
                 type="button"

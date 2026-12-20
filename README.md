@@ -1,27 +1,24 @@
 # UniSphere
 
-University community app combining batch-prioritized feeds, autoplay videos with custom player controls, WhatsApp-style real-time chat & contacts, and an owner-only admin dashboard.
+University community app combining batch-prioritized feeds, autoplay videos with custom player controls, WhatsApp-style real-time chat & contacts, Google Maps location tagging, full-screen photo viewing, numbered multi-file uploads, and an owner-only admin dashboard.
 
 **Developer:** Muhammad Sultan Ul Arifeen (BS Physics, Batch 2024)
 
-## Run locally
+## Deploy on GitHub + Vercel (No separate backend server needed)
 
-```bash
-npm install
-npm run dev
-```
+UniSphere connects directly from the browser to **Firebase Authentication**, **Cloud Firestore**, and **Firebase Storage** — so uploading to GitHub and deploying on Vercel alone works with zero 404 errors.
 
-The server starts on `http://localhost:3000`.
+1. Push this repository to **GitHub**.
+2. Go to **Vercel** → *Add New Project* → select this GitHub repo → click **Deploy** (Vercel automatically uses `npm run build` and `dist/`).
+3. Optional: in **Vercel** → *Project Settings → Environment Variables*, add `VITE_GOOGLE_MAPS_API_KEY` if you want the interactive map and location autocomplete (without it, location typing still works cleanly).
 
-## Environment variables
+## One-time Firebase Console checklist
 
-Copy `.env.example` to `.env` and configure any optional values:
+Before your first sign-up on Vercel:
+1. **Authentication → Sign-in method:** Enable **Email/Password** (used internally so students can sign in with their mobile number + password).
+2. **Authentication → Settings → Authorized domains:** Add your deployed `*.vercel.app` domain.
+3. **Storage:** Click **Get Started** to enable Firebase Storage for unlimited-size photos, videos, avatars, and voice notes.
 
-- `SESSION_SECRET` — secret used to sign session tokens
-- `ADMIN_PHONE` / `ADMIN_PASSWORD` — optional preset admin credentials (if empty, first run opens a one-time Admin Setup screen)
+## First-time Admin setup
 
-## Deploy via GitHub & Vercel
-
-1. Push this repository to GitHub (`.data/`, `uploads/`, and `.env` are already ignored by `.gitignore`).
-2. Import the repository into Vercel — `vercel.json` is preconfigured to run `npm run build` and serve `dist/`.
-3. **Full-stack note:** This app includes an Express backend (`server.ts`) for authentication, chunked unlimited media uploads (`/api/media/upload/*`), live Server-Sent Events (`/api/events`), and local disk storage. Vercel's static/serverless hosting only serves the frontend cleanly; to keep logins, chats, and video uploads working outside AI Studio, run `server.ts` on a persistent Node host (e.g., Cloud Run, Railway, or Render) and point `/api/*` requests to it.
+Once deployed, open your Vercel URL. Since no admin account exists yet, the first screen automatically lets you claim the sole **Admin** account with your mobile number and password. Once created, the admin bootstrap lock prevents anyone else from ever becoming admin.

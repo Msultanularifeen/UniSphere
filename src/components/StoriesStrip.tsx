@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Play, Plus } from 'lucide-react';
 import { safeImageUrl, type MemoryPost, type UserProfile } from '../types/models';
 import { UserAvatar } from './UserAvatar';
@@ -17,6 +17,11 @@ export function StoriesStrip({
   onOpenMemory,
 }: StoriesStripProps) {
   const highlights = memories.slice(0, 12);
+  const [avatarError, setAvatarError] = useState(false);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [currentUser.photoURL]);
 
   return (
     <div className="bg-white dark:bg-slate-900 sm:rounded-2xl border-y sm:border border-slate-200 dark:border-slate-800 px-3 py-3 sm:p-4 transition-colors">
@@ -27,11 +32,13 @@ export function StoriesStrip({
           onClick={onAddClick}
           className="relative w-[96px] h-[142px] sm:w-[110px] sm:h-[164px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 shrink-0 flex flex-col justify-end group text-center"
         >
-          <div className="flex-1 w-full bg-gradient-to-br from-blue-600 to-cyan-700 flex items-center justify-center overflow-hidden">
-            {currentUser.photoURL ? (
+          <div className="relative flex-1 min-h-0 w-full bg-gradient-to-br from-blue-600 to-cyan-700 flex items-center justify-center overflow-hidden">
+            {currentUser.photoURL && !avatarError ? (
               <img
                 src={safeImageUrl(currentUser.photoURL)}
                 alt={currentUser.name}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarError(true)}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
             ) : (

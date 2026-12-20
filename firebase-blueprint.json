@@ -1,5 +1,31 @@
 {
   "entities": {
+    "BrandSettings": {
+      "title": "Brand & App Settings",
+      "description": "Public developer credit metadata and signup policy flags.",
+      "type": "object",
+      "properties": {
+        "developerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "developerDepartment": { "type": "string", "maxLength": 80 },
+        "developerBatch": { "type": "string", "maxLength": 20 },
+        "developerPhotoURL": { "type": "string", "maxLength": 600 },
+        "developerUid": { "type": "string", "maxLength": 128 },
+        "hasAdmin": { "type": "boolean" },
+        "requireAllowlist": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["developerName", "developerDepartment", "developerBatch", "developerPhotoURL", "developerUid", "hasAdmin", "requireAllowlist", "updatedAt"]
+    },
+    "AdminLock": {
+      "title": "Admin Bootstrap Lock",
+      "description": "Single-use immutable lock preventing anyone else from claiming owner admin privileges after initial setup.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
     "AdminRecord": {
       "title": "Admin Record",
       "description": "Maps a Firebase Auth UID to administrator privileges.",
@@ -12,7 +38,7 @@
     },
     "AllowlistEntry": {
       "title": "Allowlist Entry",
-      "description": "Admin-approved university roll number with fixed group assignment to prevent fake cross-section accounts.",
+      "description": "Admin-approved university roll number with fixed group assignment.",
       "type": "object",
       "properties": {
         "rollNumber": { "type": "string", "minLength": 2, "maxLength": 32 },
@@ -20,6 +46,7 @@
         "expectedName": { "type": "string", "maxLength": 100 },
         "department": { "type": "string", "maxLength": 80 },
         "batch": { "type": "string", "maxLength": 20 },
+        "semester": { "type": "string", "maxLength": 40 },
         "role": { "type": "string", "enum": ["boy", "girl", "teacher"] },
         "claimed": { "type": "boolean" },
         "claimedByUid": { "type": "string", "maxLength": 128 },
@@ -27,7 +54,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["rollNumber", "normalizedRoll", "expectedName", "department", "batch", "role", "claimed", "claimedByUid", "createdByUid", "createdAt", "updatedAt"]
+      "required": ["rollNumber", "normalizedRoll", "expectedName", "department", "batch", "semester", "role", "claimed", "claimedByUid", "createdByUid", "createdAt", "updatedAt"]
     },
     "RollLock": {
       "title": "Roll Number Lock",
@@ -53,7 +80,7 @@
     },
     "UserProfile": {
       "title": "User Profile",
-      "description": "Verified university member profile without private contact PII.",
+      "description": "University member profile without private contact PII.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -62,16 +89,19 @@
         "normalizedRoll": { "type": "string", "minLength": 2, "maxLength": 32, "pattern": "^[A-Z0-9_\\-]+$" },
         "department": { "type": "string", "maxLength": 80 },
         "batch": { "type": "string", "maxLength": 20 },
+        "semester": { "type": "string", "maxLength": 40 },
         "role": { "type": "string", "enum": ["boy", "girl", "teacher", "admin"] },
-        "photoURL": { "type": "string", "maxLength": 500 },
+        "photoURL": { "type": "string", "maxLength": 600 },
+        "mustChangePassword": { "type": "boolean" },
+        "isOnline": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "name", "rollNumber", "normalizedRoll", "department", "batch", "role", "photoURL", "createdAt", "updatedAt"]
+      "required": ["uid", "name", "rollNumber", "normalizedRoll", "department", "batch", "semester", "role", "photoURL", "mustChangePassword", "isOnline", "createdAt", "updatedAt"]
     },
     "UserSecret": {
       "title": "User Secret PII",
-      "description": "Strictly isolated contact details (email and phone number) readable only by the owner and admins.",
+      "description": "Strictly isolated contact details readable only by owner and admin.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -84,8 +114,8 @@
       "required": ["uid", "email", "phone", "normalizedPhone", "createdAt", "updatedAt"]
     },
     "MemoryPost": {
-      "title": "Trip Memory Post",
-      "description": "A university trip photo or video memory scoped to boys, girls, or collective access.",
+      "title": "Campus Memory Post",
+      "description": "Photo or video post scoped to boys, girls, or collective access.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -93,25 +123,33 @@
         "ownerName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "ownerRoll": { "type": "string", "minLength": 2, "maxLength": 32 },
         "ownerRole": { "type": "string", "enum": ["boy", "girl", "teacher", "admin"] },
+        "ownerBatch": { "type": "string", "maxLength": 20 },
+        "ownerDepartment": { "type": "string", "maxLength": 80 },
+        "ownerSemester": { "type": "string", "maxLength": 40 },
+        "ownerPhotoURL": { "type": "string", "maxLength": 600 },
         "section": { "type": "string", "enum": ["boys", "girls", "collective"] },
-        "mediaType": { "type": "string", "enum": ["image", "video"] },
-        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
-        "mediaFileId": { "type": "string", "maxLength": 128 },
-        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "caption": { "type": "string", "maxLength": 1500 },
-        "location": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "tripDate": { "type": "string", "minLength": 4, "maxLength": 40 },
-        "tripYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "mediaType": { "type": "string", "enum": ["image", "video", "audio"] },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "mediaFileId": { "type": "string", "maxLength": 240 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "caption": { "type": "string", "maxLength": 2000 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "locationPlaceId": { "type": "string", "maxLength": 200 },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "eventDate": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "eventYear": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
         "likesCount": { "type": "integer" },
         "commentsCount": { "type": "integer" },
+        "isSample": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "ownerUid", "ownerName", "ownerRoll", "ownerRole", "section", "mediaType", "mediaUrl", "mediaFileId", "title", "caption", "location", "tripDate", "tripYear", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+      "required": ["id", "ownerUid", "ownerName", "ownerRoll", "ownerRole", "ownerBatch", "ownerDepartment", "ownerSemester", "ownerPhotoURL", "section", "mediaType", "mediaUrl", "mediaFileId", "title", "caption", "location", "eventDate", "eventYear", "likesCount", "commentsCount", "isSample", "createdAt", "updatedAt"]
     },
     "MemoryLike": {
       "title": "Memory Like",
-      "description": "Tracks a single user's like on a trip memory.",
+      "description": "Tracks a single user's like on a post.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -121,7 +159,7 @@
     },
     "MemoryComment": {
       "title": "Memory Comment",
-      "description": "A comment left by a classmate, teacher, or admin on a trip memory.",
+      "description": "A comment left by a member on a post.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -129,20 +167,117 @@
         "ownerName": { "type": "string", "minLength": 2, "maxLength": 100 },
         "ownerRoll": { "type": "string", "minLength": 2, "maxLength": 32 },
         "ownerRole": { "type": "string", "enum": ["boy", "girl", "teacher", "admin"] },
+        "ownerPhotoURL": { "type": "string", "maxLength": 600 },
         "text": { "type": "string", "minLength": 1, "maxLength": 500 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "ownerUid", "ownerName", "ownerRoll", "ownerRole", "text", "createdAt"]
+      "required": ["id", "ownerUid", "ownerName", "ownerRoll", "ownerRole", "ownerPhotoURL", "text", "createdAt"]
+    },
+    "ChatRoom": {
+      "title": "Chat Room Metadata",
+      "description": "Metadata for collective, section, batch, or direct message chat rooms.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["collective", "section", "batch", "dm", "support"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "section": { "type": "string", "enum": ["boys", "girls", "collective", "dm", "support"] },
+        "batchKey": { "type": "string", "maxLength": 32 },
+        "participantUids": { "type": "array" },
+        "pinnedMessageId": { "type": "string", "maxLength": 128 },
+        "lastMessageText": { "type": "string", "maxLength": 500 },
+        "lastMessageSenderUid": { "type": "string", "maxLength": 128 },
+        "lastMessageSenderName": { "type": "string", "maxLength": 100 },
+        "lastMessageType": { "type": "string", "maxLength": 20 },
+        "messageCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "kind", "title", "section", "batchKey", "participantUids", "pinnedMessageId", "lastMessageText", "lastMessageSenderUid", "lastMessageSenderName", "lastMessageType", "messageCount", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "Chat Message",
+      "description": "Message inside a chat room supporting text, media, voice notes, replies, reactions, read receipts, and stars.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderRoll": { "type": "string", "maxLength": 32 },
+        "senderRole": { "type": "string", "enum": ["boy", "girl", "teacher", "admin"] },
+        "senderPhotoURL": { "type": "string", "maxLength": 600 },
+        "text": { "type": "string", "maxLength": 2000 },
+        "mediaUrl": { "type": "string", "maxLength": 800 },
+        "mediaFileId": { "type": "string", "maxLength": 240 },
+        "mediaType": { "type": "string", "enum": ["", "image", "video", "audio"] },
+        "audioDurationSec": { "type": "number" },
+        "replyTo": { "type": "object" },
+        "reactions": { "type": "object" },
+        "readBy": { "type": "array" },
+        "starredBy": { "type": "array" },
+        "editedAt": { "type": "string", "maxLength": 40 },
+        "isGuestInquiry": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "senderUid", "senderName", "senderRoll", "senderRole", "senderPhotoURL", "text", "mediaUrl", "mediaFileId", "mediaType", "createdAt"]
+    },
+    "TypingStatus": {
+      "title": "Chat Typing Status",
+      "description": "Ephemeral per-user typing state inside a chat room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "isTyping": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "isTyping", "updatedAt"]
+    },
+    "ResetRequest": {
+      "title": "Password Reset Request",
+      "description": "Write-only reset alert submitted from login screen and managed exclusively by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "rollNumber": { "type": "string", "maxLength": 32 },
+        "phone": { "type": "string", "maxLength": 25 },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": ["id", "userUid", "userName", "rollNumber", "phone", "note", "status", "createdAt"]
+    },
+    "SupportInquiry": {
+      "title": "Developer Contact Inquiry",
+      "description": "Write-only message from signed-out visitors delivered into the admin Chats inbox.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 160, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "guestContact": { "type": "string", "maxLength": 150 },
+        "guestRoll": { "type": "string", "maxLength": 32 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "guestName", "guestContact", "guestRoll", "text", "createdAt"]
     }
   },
   "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BrandSettings" },
+      "description": "Public brand metadata (brand) and immutable admin bootstrap lock (adminLock)."
+    },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
-      "description": "Administrator privilege roster."
+      "description": "Sole administrator privilege roster."
     },
     "/allowlist/{normalizedRoll}": {
       "schema": { "$ref": "#/entities/AllowlistEntry" },
-      "description": "Pre-approved university roll numbers with locked group assignments."
+      "description": "Pre-approved university roll numbers with locked section role."
     },
     "/rollLocks/{normalizedRoll}": {
       "schema": { "$ref": "#/entities/RollLock" },
@@ -154,23 +289,43 @@
     },
     "/users/{uid}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Verified university member profiles."
+      "description": "University member profiles without private contact details."
     },
     "/userSecrets/{uid}": {
       "schema": { "$ref": "#/entities/UserSecret" },
-      "description": "Isolated private email and mobile number records."
+      "description": "Strictly isolated private mobile number and synthetic email records."
     },
     "/memories/{memoryId}": {
       "schema": { "$ref": "#/entities/MemoryPost" },
-      "description": "Trip photos and videos partitioned by boys, girls, and collective sections."
+      "description": "Campus photos and videos partitioned by boys, girls, and collective sections."
     },
     "/memories/{memoryId}/likes/{uid}": {
       "schema": { "$ref": "#/entities/MemoryLike" },
-      "description": "Per-user likes on a memory post."
+      "description": "Per-user likes on a post."
     },
     "/memories/{memoryId}/comments/{commentId}": {
       "schema": { "$ref": "#/entities/MemoryComment" },
-      "description": "Comments on a memory post."
+      "description": "Comments on a post."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Chat room metadata, pinned messages, and latest message summary."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside a chat room."
+    },
+    "/rooms/{roomId}/typing/{uid}": {
+      "schema": { "$ref": "#/entities/TypingStatus" },
+      "description": "Ephemeral typing indicator documents per room."
+    },
+    "/resetRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ResetRequest" },
+      "description": "Password reset alerts submitted to the admin."
+    },
+    "/supportInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/SupportInquiry" },
+      "description": "Public Contact Developer messages routed into admin inbox."
     }
   }
 }

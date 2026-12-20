@@ -219,7 +219,7 @@ export function FullscreenImageViewer({
 
       {/* Main Canvas */}
       <div
-        className={`relative flex-1 overflow-hidden flex items-center justify-center ${
+        className={`relative flex-1 min-h-0 min-w-0 overflow-hidden flex items-center justify-center p-2 sm:p-4 ${
           scale > 1 ? (dragging ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-zoom-in'
         }`}
         onClick={(e) => {
@@ -236,7 +236,7 @@ export function FullscreenImageViewer({
           alt={alt}
           draggable={false}
           referrerPolicy="no-referrer"
-          className="max-w-full max-h-full object-contain transition-transform duration-150 ease-out"
+          className="block max-w-full max-h-full w-auto h-auto object-contain transition-transform duration-150 ease-out"
           style={{
             transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale}) rotate(${rotation}deg)`,
           }}
